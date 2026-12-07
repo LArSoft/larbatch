@@ -69,6 +69,7 @@
 #
 # --spack_environment     - Spack environment to activate.
 # --spack_load            - Comma-separated list of spack packages to load.
+# --spack_tar             - Name of buildcache tarball.
 #
 # Other options.
 #
@@ -188,6 +189,41 @@
 #    a script with hardwired name "setup_experiment.sh" in directory
 #    ${CONDOR_DIR_INPUT}.
 #
+# 9. How to set up the run environment using a spack instance in cvmfs:
+#
+#    a) Use option "--init <path>" to specify the path of the spack
+#       initialization script in cvmfs (i.e.setup-env.sh).
+#    b) Use option --spack_environment to specify an environment name to
+#       activate.
+#    c) Use option --spack_load to specify packages to load (comma-separated
+#       list, optional).
+#
+#    Option --spack_environment is what triggers this script to set up
+#    the run environment using spack.  If option --spack_load is missing,
+#    this script will load a default set packages (same as default ups
+#    products).
+#
+# 10. This script also supports setting up the run environment using a
+#     spack instance that is local on the submitting node.  In this case
+#     it is assumed that the local spack instance is the subspack of a
+#     parent spack instance in cvmfs.
+#
+#.    a) Option "--init <path>" should point to the initialization script
+#        of the parent spack instance in cvmfs.
+#     b) Option --spack_environment is still required, but now will be used
+#        to specify the name of an environment that this script will create
+#        and activate using s spack.lock file in $CONDOR_DIR_INPUT.
+#     c) Option --spack_load has the same meaning as before, and is still
+#        optional.
+#     d) Use option --spack_tar to spacify the name of a build cache tarball.
+#
+#     In this case, this script will create a new local spack instance on the
+#     batch worker that is a subspack of the parent spack instance in cvmfs.
+#     This script will also create a new concretized environment with name
+#     as specified by option --spack_environment.  A file "spack.lock" must
+#     be available in directory $CONDOR_DIR_INPUT.  The build cache tarball
+#     specified by option --spack_tar must also be available in
+#     $CONDOR_DIR_INPUT.
 #
 # Created: H. Greenlee, 29-Aug-2012
 #
@@ -218,6 +254,9 @@ LOCALTARBASE=""
 LOCALTARNAME=""
 SPACK_ENVIRONMENT=""
 SPACK_LOAD=""
+SPACKTAR=""
+SPACKTARBASE=""
+SPACKTARNAME=""
 INTERACTIVE=0
 GRP=""
 OUTDIR=""
@@ -517,6 +556,37 @@ while [ $# -gt 0 ]; do
     --spack_load )
       if [ $# -gt 1 ]; then
         SPACK_LOAD=$2
+        shift
+      fi
+      ;;
+
+    # Spack build cache.
+    --spack_tar )
+      if [ $# -gt 1 ]; then
+        SPACKTAR=$2
+        SPACKTARBASE=`basename $SPACKTAR`
+        SPACKTARNAME=${SPACKTARBASE%%.*}
+        echo "SPACKTARBASE = $SPACKTARBASE"
+        echo "SPACKTARNAME = $SPACKTARNAME"
+        if [ ! -e "${CONDOR_DIR_INPUT}/$SPACKTARNAME" ]; then
+          newname=`ls $CONDOR_DIR_INPUT | grep $SPACKTARNAME | head -1`
+          if [ -e "${CONDOR_DIR_INPUT}/$newname" ]; then
+            SPACKTARNAME=$newname
+          fi
+        fi
+        echo "SPACKTARNAME = $SPACKTARNAME"
+        if [ -e ${CONDOR_DIR_INPUT}/$SPACKTARNAME ]; then
+          echo "ls -l ${CONDOR_DIR_INPUT}/$SPACKTARNAME"
+          ls -l ${CONDOR_DIR_INPUT}/$SPACKTARNAME 2>&1
+          echo "ls -lH ${CONDOR_DIR_INPUT}/$SPACKTARNAME"
+          ls -lH ${CONDOR_DIR_INPUT}/$SPACKTARNAME 2>&1
+        fi
+        if [ -e ${CONDOR_DIR_INPUT}/${SPACKTARNAME}/$SPACKTARNAME ]; then
+          echo "ls -l ${CONDOR_DIR_INPUT}/${SPACKTARNAME}/$SPACKTARNAME"
+          ls -l ${CONDOR_DIR_INPUT}/${SPACKTARNAME}/$SPACKTARNAME 2>&1
+          echo "ls -lH ${CONDOR_DIR_INPUT}/${SPACKTARNAME}/$SPACKTARNAME"
+          ls -lH ${CONDOR_DIR_INPUT}/${SPACKTARNAME}/$SPACKTARNAME 2>&1
+        fi
         shift
       fi
       ;;
@@ -907,17 +977,17 @@ echo "Scratch directory: $TMP"
 
 mkdir work
 echo 'ls -l $CONDOR_DIR_INPUT'
-ls -l $CONDOR_DIR_INPUT
+ls -l $CONDOR_DIR_INPUT 2>&1
 echo
 env | grep INPUT_TAR
-find $CONDOR_DIR_INPUT -follow -name "$LOCALTARNAME" -prune -o -type f \! -name "$LOCALTARBASE" -exec cp {} work \;
+find $CONDOR_DIR_INPUT -follow -name "$LOCALTARNAME" -prune -o -name "$SPACKTARNAME" -prune -o -type f \! -name "$LOCALTARBASE" \! -name "$SPACKTARBASE" -exec cp {} work \;
 cd work
 find . -name \*.tar -exec tar xf {} \;
 find . -name \*.py -exec chmod +x {} \;
 find . -name \*.sh -exec chmod +x {} \;
 echo "Local working directoroy:"
 pwd
-ls
+ls 2>&1
 echo
 
 # Save the hostname and condor job id.
@@ -1039,7 +1109,7 @@ fi
 
 # UPS/Spack run time environment setup goes here.
 
-# Setup local larsoft test release from tarball.
+# Setup local larsoft test release from tarball (ups).
 # This section handles the following cases.
 # 1.  Contents of tarball were transferred using RCDS using option --tar-file-name.
 # 2.  File $LOCALTARBASE exists in directory $CONDOR_DIR_INPUT.
@@ -1049,7 +1119,6 @@ fi
 #
 # In case 2, the tarball must still be unpacked in a newly created local directory.
 #
-# Tarball not currently supported with spack.
 
 if [ x$UPS_DIR != x -a x$LOCALTAR != x ]; then
 
@@ -1104,9 +1173,73 @@ fi
 # Activate spack environment.
 
 if [ x$SPACK_ROOT != x -a x$SPACK_ENVIRONMENT != x ]; then
-  echo "Activating spack environment ${SPACK_ENVIRONMENT}."
-  spack env activate $SPACK_ENVIRONMENT
-  spack find -lc 2>&1
+
+  # Decide if we need to create a new subspack instance.
+
+  if [ x$SPACKTAR = x ]; then
+
+    # No build cache specified.  Just activate the environment from cvmfs.      
+  
+    echo "Activating spack environment ${SPACK_ENVIRONMENT}."
+    spack env activate $SPACK_ENVIRONMENT 2>&1
+    spack find -lc 2>&1
+
+  else
+
+    # We have a build cache.  Make sure build cache and spack.lock exist.
+    # If a build cache was specified, then the unpacked build cache tarball
+    # should exist as a symbolic link in $CONDOR_DIR_INPUT to a directory
+    # in RCDS cvmfs.
+
+    if [ ! -e ${CONDOR_DIR_INPUT}/$SPACKTARNAME ]; then
+      echo "Build cache $SPACKTARNAME was specified but not found."
+      exit 1
+    fi
+    if [ ! -f spack.lock ]; then
+      echo "Build cache $SPACKTARNAME was specified, but no spack.lock was found."
+      exit 1
+    fi
+
+    # Make a new subspack instance.
+
+    echo "Creating subspack instance."
+    spack subspack spacklocal 2>&1
+    source spacklocal/setup-env.sh
+
+    # Create and activate a spack environment.
+    # It is an error of there is no spack.lock in $CONDOR_DIR_INPUT.
+
+    echo "Creating spack environment ${SPACK_ENVIRONMENT}_local"
+    spack env create ${SPACK_ENVIRONMENT}_local spack.lock 2>&1
+    echo "Activating spack environment ${SPACK_ENVIRONMENT}_local."
+    spack env activate ${SPACK_ENVIRONMENT}_local 2>&1
+    spack find -lc 2>&1
+
+    # Install binaries from cache.
+
+    echo "Installing binaries from cache."
+    if [ -e ${CONDOR_DIR_INPUT}/${SPACKTARNAME}/$SPACKTARNAME ]; then
+      echo "spack mirror add --unsigned job_local file://${CONDOR_DIR_INPUT}/${SPACKTARNAME}/$SPACKTARNAME"
+      spack mirror add --unsigned job_local file://${CONDOR_DIR_INPUT}/${SPACKTARNAME}/$SPACKTARNAME
+    else
+      echo "spack mirror add --unsigned job_local file://${CONDOR_DIR_INPUT}/$SPACKTARNAME"
+      spack mirror add --unsigned job_local file://${CONDOR_DIR_INPUT}/$SPACKTARNAME
+    fi
+    echo "spack buildcache update-index -k ${CONDOR_DIR_INPUT}/$SPACKTARNAME"
+    spack buildcache update-index -k ${CONDOR_DIR_INPUT}/$SPACKTARNAME
+    echo "spack install --include-build-deps --no-add --only-concrete --cache-only"
+    spack install --include-build-deps --no-add --only-concrete --cache-only 2>&1
+    spack find -lc 2>&1
+  fi
+
+  # Debug.
+
+  #echo "Doing patchelf"
+  #patchelf --print-rpath $SPACK_ROOT/opt/spack/linux-x86_64_v3/uboonecode-develop-ywz2bracdfvya7ou6o52ksqw7l2s3b35/lib/libubevt_Utilities_FileCatalogMetadataMicroBooNE_service.so
+  #echo "End patchelf"
+  #echo "Doing ldd"
+  #ldd $SPACK_ROOT/opt/spack/linux-x86_64_v3/uboonecode-develop-ywz2bracdfvya7ou6o52ksqw7l2s3b35/lib/libubevt_Utilities_FileCatalogMetadataMicroBooNE_service.so
+  #echo "End ldd"
 
   # Load spack packages.
 

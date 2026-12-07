@@ -34,9 +34,12 @@ class ProjectDef:
         self.num_jobs = 1                 # Number of jobs.
         self.max_files_per_job = 0        # Max number of files per job.
         self.ups = []                     # Top level ups products.
-        self.spack_instance = ''          # Path of spack instance (if any).
+        self.spack_instance = ''          # Path of spack instance in cvmfs (if any).
         self.spack_environment = ''       # Name of spack environment to activate.
         self.spack_load = []              # Spack load packages.
+        self.spack_bc_dir = ''            # Spack local build cache directory.
+        self.spack_bc_tar = ''            # Spack local build cache tarball.
+        self.spack_lock = ''              # Path of local spack.lock file.
         self.os = ''                      # Batch OS.
         self.resource = 'DEDICATED,OPPORTUNISTIC' # Jobsub resources.
         self.role = ''                    # Role (normally Analysis or Production).
@@ -116,31 +119,92 @@ class ProjectDef:
         if len(self.ups) == 0:
             self.ups = get_ups_products().split(',')
 
+        # Spack section (subelement).
+
+        spack_elements = project_element.getElementsByTagName('spack')
+        if spack_elements:
+
+            # Spack instance (subelement).
+
+            spack_instance_elements = spack_elements[0].getElementsByTagName('instance')
+            for spack_instance_element in spack_instance_elements:
+                self.spack_instance = spack_instance_element.firstChild.data
+
+            # Spack environment (subelement).
+
+            spack_environment_elements = spack_elements[0].getElementsByTagName('environment')
+            for spack_environment_element in spack_environment_elements:
+                self.spack_environment = spack_environment_element.firstChild.data
+
+            # Spack load packages (subelement).
+
+            spack_load_elements = spack_elements[0].getElementsByTagName('load')
+            for spack_load_element in spack_load_elements:
+                self.spack_load.append(spack_load_element.firstChild.data)
+
+            # If ups products list is empty, set default.
+
+            if len(self.spack_load) == 0:
+                self.spack_load = get_ups_products().split(',')
+
+            # Spack local build cache (subelement).
+
+            spack_buildcache_elements = spack_elements[0].getElementsByTagName('buildcache')
+            for spack_buildcache_element in spack_buildcache_elements:
+                bc = spack_buildcache_element.firstChild.data
+                if larbatch_posix.isdir(bc):
+                    self.spack_bc_dir = bc
+                else:
+                    self.spack_bc_tar = bc
+
+            # Spack local spack.lock (subelement).
+
+            spack_lock_elements = spack_elements[0].getElementsByTagName('lock')
+            for spack_lock_element in spack_lock_elements:
+                self.spack_lock = spack_lock_element.firstChild.data
+
+        # Spack backward compatibility
+
         # Spack instance (subelement).
 
         spack_instance_elements = project_element.getElementsByTagName('spackinstance')
         for spack_instance_element in spack_instance_elements:
-            if spack_instance_element.parentNode == project_element:
-                self.spack_instance = spack_instance_element.firstChild.data
+            self.spack_instance = spack_instance_element.firstChild.data
 
         # Spack environment (subelement).
 
         spack_environment_elements = project_element.getElementsByTagName('spackenvironment')
         for spack_environment_element in spack_environment_elements:
-            if spack_environment_element.parentNode == project_element:
-                self.spack_environment = spack_environment_element.firstChild.data
+            self.spack_environment = spack_environment_element.firstChild.data
 
         # Spack load packages (subelement).
 
         spack_load_elements = project_element.getElementsByTagName('spackload')
         for spack_load_element in spack_load_elements:
-            if spack_load_element.parentNode == project_element:
-                self.spack_load.append(spack_load_element.firstChild.data)
+            self.spack_load.append(spack_load_element.firstChild.data)
 
         # If ups products list is empty, set default.
 
         if len(self.spack_load) == 0:
             self.spack_load = get_ups_products().split(',')
+
+        # Spack local build cache (subelement).
+
+        spack_buildcache_elements = project_element.getElementsByTagName('spackbuildcache')
+        for spack_buildcache_element in spack_buildcache_elements:
+            spack_buildcache_elements = spack_elements[0].getElementsByTagName('buildcache')
+            for spack_buildcache_element in spack_buildcache_elements:
+                bc = spack_buildcache_element.firstChild.data
+                if larbatch_posix.isdir(bc):
+                    self.spack_bc_dir = bc
+                else:
+                    self.spack_bc_tar = bc
+
+        # Spack local spack.lock (subelement).
+
+        spack_lock_elements = project_element.getElementsByTagName('spacklock')
+        for spack_lock_element in spack_lock_elements:
+            self.spack_lock = spack_lock_element.firstChild.data
 
         # OS (subelement).
 
@@ -527,6 +591,9 @@ class ProjectDef:
         result += 'Spack load packages:\n'
         for load in self.spack_load:
             result += '    %s\n' % load
+        result += 'Spack build cache directory = %s\n' % self.spack_bc_dir
+        result += 'Spack build cache tarball = %s\n' % self.spack_bc_tar
+        result += 'Spack local spack.lock = %s\n' % self.spack_lock
         result += 'OS = %s\n' % self.os
         result += 'Resource = %s\n' % self.resource
         result += 'Role = %s\n' % self.role
