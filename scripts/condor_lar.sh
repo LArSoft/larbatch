@@ -1225,8 +1225,12 @@ if [ x$SPACK_ROOT != x -a x$SPACK_ENVIRONMENT != x ]; then
       echo "spack mirror add --unsigned job_local file://${CONDOR_DIR_INPUT}/$SPACKTARNAME"
       spack mirror add --unsigned job_local file://${CONDOR_DIR_INPUT}/$SPACKTARNAME
     fi
-    echo "spack buildcache update-index -k ${CONDOR_DIR_INPUT}/$SPACKTARNAME"
-    spack buildcache update-index -k ${CONDOR_DIR_INPUT}/$SPACKTARNAME
+
+    # Update the buildcache index.
+    # Not necessary if this was done when the buildcache was created, but doesn't hurt.
+    
+    echo "spack buildcache update-index ${CONDOR_DIR_INPUT}/$SPACKTARNAME"
+    spack buildcache update-index ${CONDOR_DIR_INPUT}/$SPACKTARNAME
     echo "spack install --include-build-deps --no-add --only-concrete --cache-only"
     spack install --include-build-deps --no-add --only-concrete --cache-only 2>&1
     spack find -lc 2>&1

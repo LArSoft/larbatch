@@ -2624,7 +2624,7 @@ def dojobsub(project, stage, makeup, recur, dryrun, retain, use_rcds):
     # After this section, either variable (not both) abssetupscript or
     # setupscript will be set to a non-null value.
     
-    # If project xml element 'spackinstance' is set, set abssetupscript to
+    # If project xml element spack instance is set, set abssetupscript to
     # point to file 'setup-env.sh' in the path directory.
     # It is an error if the spack instance path does not start with '/cvmfs/',
     # or if the path directory does not contain file 'setup-env.sh'.
@@ -3297,6 +3297,8 @@ def dojobsub(project, stage, makeup, recur, dryrun, retain, use_rcds):
         command.extend(['--tar-file-name', 'tardir://%s' % project.local_release_dir])
     if project.spack_bc_dir != '':
         command.extend(['--tar-file-name', 'tardir://%s' % project.spack_bc_dir])
+    if project.spack_bc_tar != '':
+        command.extend(['--tar-file-name', 'dropbox://%s' % project.spack_bc_tar])
 
     # Batch script.
 
@@ -3331,6 +3333,8 @@ def dojobsub(project, stage, makeup, recur, dryrun, retain, use_rcds):
         if project.spack_bc_dir != '':
             # Add a placeholder file type / extension.
             command.extend([' --spack_tar', '%s.tgz' % project.spack_bc_dir])
+        if project.spack_bc_tar != '':
+            command.extend([' --spack_tar', project.spack_bc_tar])
     if len(project.spack_load) != 0:
         command.extend([' --spack_load', ','.join(project.spack_load)])
     command.extend([' --workdir', stage.workdir])

@@ -163,49 +163,6 @@ class ProjectDef:
             for spack_lock_element in spack_lock_elements:
                 self.spack_lock = spack_lock_element.firstChild.data
 
-        # Spack backward compatibility
-
-        # Spack instance (subelement).
-
-        spack_instance_elements = project_element.getElementsByTagName('spackinstance')
-        for spack_instance_element in spack_instance_elements:
-            self.spack_instance = spack_instance_element.firstChild.data
-
-        # Spack environment (subelement).
-
-        spack_environment_elements = project_element.getElementsByTagName('spackenvironment')
-        for spack_environment_element in spack_environment_elements:
-            self.spack_environment = spack_environment_element.firstChild.data
-
-        # Spack load packages (subelement).
-
-        spack_load_elements = project_element.getElementsByTagName('spackload')
-        for spack_load_element in spack_load_elements:
-            self.spack_load.append(spack_load_element.firstChild.data)
-
-        # If ups products list is empty, set default.
-
-        if len(self.spack_load) == 0:
-            self.spack_load = get_ups_products().split(',')
-
-        # Spack local build cache (subelement).
-
-        spack_buildcache_elements = project_element.getElementsByTagName('spackbuildcache')
-        for spack_buildcache_element in spack_buildcache_elements:
-            spack_buildcache_elements = spack_elements[0].getElementsByTagName('buildcache')
-            for spack_buildcache_element in spack_buildcache_elements:
-                bc = spack_buildcache_element.firstChild.data
-                if larbatch_posix.isdir(bc):
-                    self.spack_bc_dir = bc
-                else:
-                    self.spack_bc_tar = bc
-
-        # Spack local spack.lock (subelement).
-
-        spack_lock_elements = project_element.getElementsByTagName('spacklock')
-        for spack_lock_element in spack_lock_elements:
-            self.spack_lock = spack_lock_element.firstChild.data
-
         # OS (subelement).
 
         os_elements = project_element.getElementsByTagName('os')
