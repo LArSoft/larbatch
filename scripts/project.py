@@ -193,11 +193,18 @@
 #             Must be on execution path.
 #
 #
-# <larsoft> - Information about larsoft release.
+# <larsoft> - Information about larsoft release (ups).
 # <larsoft><tag> - Frozen release tag (default "development").
 # <larsoft><qual> - Build qualifier (default "debug", or "prof").
 # <larsoft><local> - Local test release directory or tarball (default none).
 # <version> - Specify project version (default same as <larsoft><tag>).
+#
+# <spack>   - Information needed to set up spack run environment.
+# <spack><instance> - Specify the top directory of a spack instance (must be in cvmfs).
+# <spack><environment> - Specify named environment to activate.
+# <spack><load> - Packages to load using spack (comma-separated list, optional).
+# <spack><buildcache> - Path of spack local build cache or tarball.
+# <spack><lock> - Path of local spack.lock file.
 #
 # <filetype> - Sam file type ("data" or "mc", default none).
 # <runtype>  - Sam run type (normally "physics", default none).
@@ -2617,7 +2624,7 @@ def dojobsub(project, stage, makeup, recur, dryrun, retain, use_rcds):
     # After this section, either variable (not both) abssetupscript or
     # setupscript will be set to a non-null value.
     
-    # If project xml element 'spackinstance' is set, set abssetupscript to
+    # If project xml element spack instance is set, set abssetupscript to
     # point to file 'setup-env.sh' in the path directory.
     # It is an error if the spack instance path does not start with '/cvmfs/',
     # or if the path directory does not contain file 'setup-env.sh'.
@@ -2674,6 +2681,12 @@ def dojobsub(project, stage, makeup, recur, dryrun, retain, use_rcds):
         workstopscript = os.path.join(tmpdir, workstopname)
         if stage.stop_script != workstopscript:
             larbatch_posix.copy(stage.stop_script, workstopscript)
+
+    # Copy spack.lock file, if any, to work directory.
+
+    if project.spack_lock != '':
+        work_spack_lock = os.path.join(tmpworkdir, 'spack.lock')
+        larbatch_posix.copy(project.spack_lock, work_spack_lock)
 
     # Copy worker initialization scripts to work directory.
 
@@ -3282,6 +3295,10 @@ def dojobsub(project, stage, makeup, recur, dryrun, retain, use_rcds):
 
     if project.local_release_dir != '':
         command.extend(['--tar-file-name', 'tardir://%s' % project.local_release_dir])
+    if project.spack_bc_dir != '':
+        command.extend(['--tar-file-name', 'tardir://%s' % project.spack_bc_dir])
+    if project.spack_bc_tar != '':
+        command.extend(['--tar-file-name', 'dropbox://%s' % project.spack_bc_tar])
 
     # Batch script.
 
@@ -3313,6 +3330,11 @@ def dojobsub(project, stage, makeup, recur, dryrun, retain, use_rcds):
         command.extend([' --localtar', project.local_release_tar])
     if project.spack_environment != '':
         command.extend([' --spack_environment', project.spack_environment])
+        if project.spack_bc_dir != '':
+            # Add a placeholder file type / extension.
+            command.extend([' --spack_tar', '%s.tgz' % project.spack_bc_dir])
+        if project.spack_bc_tar != '':
+            command.extend([' --spack_tar', project.spack_bc_tar])
     if len(project.spack_load) != 0:
         command.extend([' --spack_load', ','.join(project.spack_load)])
     command.extend([' --workdir', stage.workdir])
